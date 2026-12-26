@@ -25,6 +25,10 @@ export default function App() {
   const [clipName, setClipName] = useState('');
   const [clipStart, setClipStart] = useState(0);
   const [clipEnd, setClipEnd] = useState(0);
+  const [fadeIn, setFadeIn] = useState(0.05);
+  const [fadeOut, setFadeOut] = useState(0.15);
+  const [clipGain, setClipGain] = useState(100);
+  const [normalize, setNormalize] = useState(true);
   const steps = project.bars * 16;
   const sorted = useMemo(() => [...project.notes].sort((a,b) => a.step-b.step), [project.notes]);
   const update = (patch: Partial<Project>) => setProject(p => ({ ...p, ...patch }));
@@ -54,7 +58,7 @@ export default function App() {
     finally { setExporting(false); }
   };
   const loadAudio = async (file?: File) => { if (!file) return; try { const decoded = await decodeAudioFile(file); setClipBuffer(decoded); setClipName(file.name); setClipStart(0); setClipEnd(decoded.duration); } catch { alert('この音声ファイルを読み込めませんでした。対応形式を確認してください。'); } };
-  const exportClip = () => { if (!clipBuffer) return; const blob = exportClipWav(clipBuffer, clipStart, clipEnd); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = (clipName.replace(/\\.[^.]+$/, '') || 'ringtone') + '-trimmed.wav'; a.click(); URL.revokeObjectURL(url); };
+  const exportClip = () => { if (!clipBuffer) return; const blob = exportClipWav(clipBuffer, clipStart, clipEnd, { fadeIn, fadeOut, gain: clipGain / 100, normalize }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = (clipName.replace(/\\.[^.]+$/, '') || 'ringtone') + '-trimmed.wav'; a.click(); URL.revokeObjectURL(url); };
   const exportMidiFile = () => { const blob = exportMidi(project); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = (project.name || 'chakumelo') + '.mid'; a.click(); URL.revokeObjectURL(url); };
   const loadMidi = async (file?: File) => { if (!file) return; try { setProject(importMidi(await file.arrayBuffer(), file.name.replace(/\.mid(i)?$/i, '') || 'MIDI')); setSelected(null); } catch { alert('MIDIファイルを読み込めませんでした。'); } };
   const saveProject = () => {
@@ -82,7 +86,7 @@ export default function App() {
       {clipBuffer ? <><div className="clip-meta"><strong>{clipName}</strong><span>{clipBuffer.duration.toFixed(2)} 秒 · {clipBuffer.numberOfChannels} ch · {clipBuffer.sampleRate} Hz</span></div>
         <div className="clip-range"><label>開始 <b>{clipStart.toFixed(2)}s</b></label><input type="range" min="0" max={Math.max(0.1,clipBuffer.duration)} step="0.01" value={clipStart} onChange={e=>setClipStart(Math.min(Number(e.target.value),clipEnd-0.05))}/></div>
         <div className="clip-range"><label>終了 <b>{clipEnd.toFixed(2)}s</b></label><input type="range" min="0.1" max={Math.max(0.1,clipBuffer.duration)} step="0.01" value={clipEnd} onChange={e=>setClipEnd(Math.max(Number(e.target.value),clipStart+0.05))}/></div>
-        <div className="clip-actions"><button className="button ghost" onClick={()=>void previewClip(clipBuffer,clipStart,clipEnd)}>▶ 選択範囲を試聴</button><button className="button primary" onClick={exportClip}>トリミングしてWAV保存 ↓</button><span>選択範囲 {Math.max(0,clipEnd-clipStart).toFixed(2)} 秒</span></div>
+        <div className="clip-options"><label>フェードイン <b>{fadeIn.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeIn} onChange={e=>setFadeIn(Number(e.target.value))}/></label><label>フェードアウト <b>{fadeOut.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeOut} onChange={e=>setFadeOut(Number(e.target.value))}/></label><label>音量 <b>{clipGain}%</b><input type="range" min="0" max="200" step="5" value={clipGain} onChange={e=>setClipGain(Number(e.target.value))}/></label><label className="check-option"><input type="checkbox" checked={normalize} onChange={e=>setNormalize(e.target.checked)}/> 音量を自動正規化</label></div><div className="clip-actions"><button className="button ghost" onClick={()=>void previewClip(clipBuffer,clipStart,clipEnd)}>▶ 選択範囲を試聴</button><button className="button primary" onClick={exportClip}>加工してWAV保存 ↓</button><span>選択範囲 {Math.max(0,clipEnd-clipStart).toFixed(2)} 秒</span></div>
       </> : <p className="muted">MP3・WAV・M4Aなどの音声を読み込み、開始・終了位置を指定して必要な部分だけWAVに書き出せます。対応形式はブラウザの音声デコーダーに依存します。</p>}
     </section>
     <section className="control-panel">
