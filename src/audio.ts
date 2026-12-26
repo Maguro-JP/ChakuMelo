@@ -1,5 +1,6 @@
 import type { Note } from './types';
 
+const beatDuration = (bpm: number) => 60 / bpm;
 const frequency = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 
 export async function playSequence(notes: Note[], bpm: number, bars: number) {
@@ -21,13 +22,15 @@ export async function playSequence(notes: Note[], bpm: number, bars: number) {
     osc.start(at);
     osc.stop(at + duration + 0.02);
   }
-  const totalMs = bars * 16 * beat / 4 * 1000 + 250;
+  const lastStep = notes.reduce((max, note) => Math.max(max, note.step + note.length), bars * 16);
+  const totalMs = lastStep * beat / 4 * 1000 + 250;
   window.setTimeout(() => void ctx.close(), totalMs);
 }
 
 export async function renderWav(notes: Note[], bpm: number, bars: number): Promise<Blob> {
   const sampleRate = 44100;
-  const duration = bars * 4 * 60 / bpm + 0.5;
+  const lastStep = notes.reduce((max, note) => Math.max(max, note.step + note.length), bars * 16);
+  const duration = lastStep * beatDuration(bpm) / 4 + 0.5;
   const offline = new OfflineAudioContext(1, Math.ceil(sampleRate * duration), sampleRate);
   const beat = 60 / bpm;
   for (const note of notes) {
