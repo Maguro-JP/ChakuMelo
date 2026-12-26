@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { playSequence, renderWav } from './audio';
+import { exportMidi, importMidi } from './midi';
 import type { Note, Project } from './types';
 
 const PITCHES = Array.from({ length: 25 }, (_, i) => 84 - i);
@@ -47,6 +48,8 @@ export default function App() {
     } catch (e) { alert('WAVの書き出しに失敗しました。ブラウザが音声レンダリングに対応しているか確認してください。'); }
     finally { setExporting(false); }
   };
+  const exportMidiFile = () => { const blob = exportMidi(project); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = (project.name || 'chakumelo') + '.mid'; a.click(); URL.revokeObjectURL(url); };
+  const loadMidi = async (file?: File) => { if (!file) return; try { setProject(importMidi(await file.arrayBuffer(), file.name.replace(/\\.mid(i)?$/i, '') || 'MIDI')); setSelected(null); } catch { alert('MIDIファイルを読み込めませんでした。'); } };
   const saveProject = () => {
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a');
@@ -64,7 +67,7 @@ export default function App() {
   return <main className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">♪</div><div><strong>ChakuMelo</strong><small>RINGTONE STUDIO</small></div></div>
-      <div className="top-actions"><button className="button ghost" onClick={saveProject}>プロジェクト保存</button><label className="button ghost file-button">読み込み<input type="file" accept=".json,application/json" onChange={e => void loadProject(e.target.files?.[0])}/></label><button className="button primary" onClick={() => void exportAudio()} disabled={exporting}>{exporting ? '書き出し中…' : 'WAVを書き出す ↓'}</button></div>
+      <div className="top-actions"><button className="button ghost" onClick={saveProject}>プロジェクト保存</button><label className="button ghost file-button">JSON読込<input type="file" accept=".json,application/json" onChange={e => void loadProject(e.target.files?.[0])}/></label><label className="button ghost file-button">MIDI読込<input type="file" accept=".mid,.midi,audio/midi" onChange={e => void loadMidi(e.target.files?.[0])}/></label><button className="button ghost" onClick={exportMidiFile}>MIDI書出</button><button className="button primary" onClick={() => void exportAudio()} disabled={exporting}>{exporting ? '書き出し中…' : 'WAVを書き出す ↓'}</button></div>
     </header>
     <section className="hero"><div><div className="eyebrow">MELODY EDITOR</div><h1>自分だけの着メロを、<span>作ろう。</span></h1><p>音を並べて、聴いて、着信音に。まずは自由にメロディを組み立てましょう。</p></div><div className="hero-note">♫</div></section>
     <section className="control-panel">
