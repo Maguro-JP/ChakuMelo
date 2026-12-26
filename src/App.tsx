@@ -49,7 +49,7 @@ export default function App() {
     finally { setExporting(false); }
   };
   const exportMidiFile = () => { const blob = exportMidi(project); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = (project.name || 'chakumelo') + '.mid'; a.click(); URL.revokeObjectURL(url); };
-  const loadMidi = async (file?: File) => { if (!file) return; try { setProject(importMidi(await file.arrayBuffer(), file.name.replace(/\\.mid(i)?$/i, '') || 'MIDI')); setSelected(null); } catch { alert('MIDIファイルを読み込めませんでした。'); } };
+  const loadMidi = async (file?: File) => { if (!file) return; try { setProject(importMidi(await file.arrayBuffer(), file.name.replace(/\.mid(i)?$/i, '') || 'MIDI')); setSelected(null); } catch { alert('MIDIファイルを読み込めませんでした。'); } };
   const saveProject = () => {
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a');
