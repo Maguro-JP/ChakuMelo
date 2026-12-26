@@ -7,6 +7,21 @@ import type { Note, Project } from './types';
 const PITCHES = Array.from({ length: 25 }, (_, i) => 84 - i);
 const names = ['ド','ド♯','レ','レ♯','ミ','ファ','ファ♯','ソ','ソ♯','ラ','ラ♯','シ'];
 const pitchName = (pitch: number) => `${names[pitch % 12]} ${Math.floor(pitch / 12) - 1}`;
+function isValidProject(value: unknown): value is Project {
+  if (!value || typeof value !== 'object') return false;
+  const data = value as Partial<Project>;
+  if (typeof data.name !== 'string' || typeof data.bpm !== 'number' || !Number.isFinite(data.bpm) || data.bpm < 40 || data.bpm > 240) return false;
+  if (typeof data.bars !== 'number' || ![1, 2, 4, 8].includes(data.bars) || !Array.isArray(data.notes)) return false;
+  return data.notes.every((item) => {
+    if (!item || typeof item !== 'object') return false;
+    const note = item as Partial<Note>;
+    return typeof note.id === 'string' && typeof note.pitch === 'number' && Number.isInteger(note.pitch) && note.pitch >= 0 && note.pitch <= 127
+      && typeof note.step === 'number' && Number.isInteger(note.step) && note.step >= 0 && note.step < data.bars! * 16
+      && typeof note.length === 'number' && Number.isInteger(note.length) && note.length >= 1 && note.length <= 64
+      && typeof note.velocity === 'number' && Number.isFinite(note.velocity) && note.velocity >= 0 && note.velocity <= 1;
+  });
+}
+
 const initial: Project = { name: '新しい着メロ', bpm: 120, bars: 2, notes: [
   { id: 'n1', pitch: 72, step: 0, length: 2, velocity: 0.8 },
   { id: 'n2', pitch: 76, step: 2, length: 2, velocity: 0.8 },
@@ -69,8 +84,8 @@ export default function App() {
   const loadProject = async (file?: File) => {
     if (!file) return;
     try {
-      const data = JSON.parse(await file.text()) as Project;
-      if (!Array.isArray(data.notes) || typeof data.bpm !== 'number' || typeof data.bars !== 'number') throw new Error('invalid');
+      const data: unknown = JSON.parse(await file.text());
+      if (!isValidProject(data)) throw new Error('invalid');
       setProject(data); setSelected(null);
     } catch { alert('プロジェクトファイルを読み込めませんでした。'); }
   };
