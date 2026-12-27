@@ -16,7 +16,9 @@
 - 音符の音程・タイムライン位置の編集、音符複製
 - JSON読込時のプロジェクト・音符データ検証
 - iPhone向けM4R（AAC / MP4コンテナ）書き出し。初回のみFFmpeg WebAssemblyコアをネットワークから読み込みます
-- Android向けPCM WAV書き出し（端末の設定画面から着信音に指定）
+- 汎用PCM WAV書き出し（Android等で着信音に設定する場合の基本形式）
+- MP3書き出し（MPEG-1 Layer III / 44.1 kHz / stereo / 192 kbps）
+- 音符ごとの4種類の波形音色（Sine / Triangle / Square / Sawtooth）
 - iPhone向け書き出しは40秒制限を事前チェック
 
 ## 開発環境
@@ -39,4 +41,4 @@ npm run dev
 4. iPhoneへの転送・着信音設定手順の案内、Android実機での設定検証
 5. Windows向けデスクトップ配布、インストーラー、実機検証
 
-現段階の作曲音源は単音色（Triangle）です。M4RはFFmpeg WebAssemblyによるAACエンコードを利用し、初回変換時にインターネット接続が必要です。iPhoneへの転送・着信音設定はFinder / Appleデバイス等を利用して手動で行います。AndroidはWAVを保存後、端末のサウンド設定から着信音に指定してください。実機での着信音設定試験は未実施です。Windowsデスクトップ版は未対応です。
+音色は音符単位で選択できます。M4RはFFmpeg WebAssemblyによるAACエンコードを利用し、初回変換時にインターネット接続が必要です。iPhoneへの転送・着信音設定はFinder / Appleデバイス等を利用して手動で行います。AndroidはWAVまたはMP3を保存後、端末のサウンド設定から着信音に指定できます（対応形式や設定手順は端末メーカー・OSにより異なります）。実機での着信音設定試験は未実施です。Windowsデスクトップ版は未対応です。
