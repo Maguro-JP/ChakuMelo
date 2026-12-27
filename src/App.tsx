@@ -69,9 +69,7 @@ export default function App() {
     setExporting(true);
     try {
       const blob = await renderWav(project.notes, project.bpm, project.bars);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = `${project.name || 'chakumelo'}.wav`; a.click();
-      URL.revokeObjectURL(url);
+      saveBlob(blob, (project.name || 'chakumelo') + '.wav');
     } catch (e) { alert('WAVの書き出しに失敗しました。ブラウザが音声レンダリングに対応しているか確認してください。'); }
     finally { setExporting(false); }
   };
@@ -105,13 +103,12 @@ export default function App() {
     finally { setEncodingM4R(false); }
   };
   const loadAudio = async (file?: File) => { if (!file) return; try { const decoded = await decodeAudioFile(file); setClipBuffer(decoded); setClipName(file.name); setClipStart(0); setClipEnd(decoded.duration); } catch { alert('この音声ファイルを読み込めませんでした。対応形式を確認してください。'); } };
-  const exportClip = () => { if (!clipBuffer) return; const blob = exportClipWav(clipBuffer, clipStart, clipEnd, { fadeIn, fadeOut, gain: clipGain / 100, normalize }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = (clipName.replace(/\\.[^.]+$/, '') || 'ringtone') + '-trimmed.wav'; a.click(); URL.revokeObjectURL(url); };
-  const exportMidiFile = () => { const blob = exportMidi(project); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = (project.name || 'chakumelo') + '.mid'; a.click(); URL.revokeObjectURL(url); };
+  const exportClip = () => { if (!clipBuffer) return; const blob = exportClipWav(clipBuffer, clipStart, clipEnd, { fadeIn, fadeOut, gain: clipGain / 100, normalize }); saveBlob(blob, (clipName.replace(/\\.[^.]+$/, '') || 'ringtone') + '-trimmed.wav'); };
+  const exportMidiFile = () => { const blob = exportMidi(project); saveBlob(blob, (project.name || 'chakumelo') + '.mid'); };
   const loadMidi = async (file?: File) => { if (!file) return; try { setProject(importMidi(await file.arrayBuffer(), file.name.replace(/\.mid(i)?$/i, '') || 'MIDI')); setSelected(null); } catch { alert('MIDIファイルを読み込めませんでした。'); } };
   const saveProject = () => {
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob); const a = document.createElement('a');
-    a.href = url; a.download = `${project.name || 'chakumelo'}.json`; a.click(); URL.revokeObjectURL(url);
+    saveBlob(blob, (project.name || 'chakumelo') + '.json');
   };
   const loadProject = async (file?: File) => {
     if (!file) return;
