@@ -24,11 +24,12 @@
 
 ## サンプルプロジェクト
 
-`JSON読込` から次のサンプルを読み込めます。各サンプルは音符ごとに音色を変えたオリジナルの短い着信音です。
+オリジナル着信音のサンプルを公開しています。各JSONをダウンロードし、アプリ上部の「JSON読込」から読み込んで自由に編集できます。
 
-- [Spark Pop](samples/spark-pop.json)
-- [Retro Pulse](samples/retro-pulse.json)
-- [Soft Bell](samples/soft-bell.json)
+- [Spark Pop — 明るく弾むポップ系 / 124 BPM](samples/spark-pop.json)
+- [Retro Pulse — レトロゲーム風 / 138 BPM](samples/retro-pulse.json)
+- [Soft Bell — やわらかな通知音 / 96 BPM](samples/soft-bell.json)
+- [サンプル一覧・使い方・書き出し時の注意](samples/README.md)
 
 ## 開発環境
 
