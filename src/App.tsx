@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { playSequence, renderWav } from './audio';
 import { exportMidi, importMidi } from './midi';
 import { decodeAudioFile, exportClipWav, previewClip } from './clip';
-import { encodeM4R } from './m4r';
+import { encodeM4R, encodeMp3 } from './m4r';
 import type { Note, Project } from './types';
 
 const PITCHES = Array.from({ length: 25 }, (_, i) => 84 - i);
@@ -16,7 +16,7 @@ function isValidProject(value: unknown): value is Project {
   return data.notes.every((item) => {
     if (!item || typeof item !== 'object') return false;
     const note = item as Partial<Note>;
-    return typeof note.id === 'string' && typeof note.pitch === 'number' && Number.isInteger(note.pitch) && note.pitch >= 0 && note.pitch <= 127
+    return typeof note.id === 'string' && (note.waveform === undefined || ['sine','triangle','square','sawtooth'].includes(note.waveform)) && typeof note.pitch === 'number' && Number.isInteger(note.pitch) && note.pitch >= 0 && note.pitch <= 127
       && typeof note.step === 'number' && Number.isInteger(note.step) && note.step >= 0 && note.step < data.bars! * 16
       && typeof note.length === 'number' && Number.isInteger(note.length) && note.length >= 1 && note.length <= 64
       && typeof note.velocity === 'number' && Number.isFinite(note.velocity) && note.velocity >= 0 && note.velocity <= 1;
@@ -38,6 +38,7 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [encodingM4R, setEncodingM4R] = useState(false);
+  const [encodingMp3, setEncodingMp3] = useState(false);
   const [clipBuffer, setClipBuffer] = useState<AudioBuffer | null>(null);
   const [clipName, setClipName] = useState('');
   const [clipStart, setClipStart] = useState(0);
@@ -52,7 +53,7 @@ export default function App() {
   const addNote = (pitch: number, step: number) => {
     const existing = project.notes.find(n => n.pitch === pitch && n.step === step);
     if (existing) { setSelected(existing.id); return; }
-    const note = { id: crypto.randomUUID(), pitch, step, length: 2, velocity: 0.8 };
+    const note = { id: crypto.randomUUID(), pitch, step, length: 2, velocity: 0.8, waveform: 'triangle' as const };
     setProject(p => ({ ...p, notes: [...p.notes, note] }));
     setSelected(note.id);
   };
@@ -78,6 +79,14 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+  const exportMelodyMp3 = async () => {
+    setEncodingMp3(true);
+    try {
+      const wav = await renderWav(project.notes, project.bpm, project.bars);
+      saveBlob(await encodeMp3(wav), (project.name || 'chakumelo') + '.mp3');
+    } catch (error) { console.error(error); alert('MP3変換に失敗しました。もう一度お試しください。'); }
+    finally { setEncodingMp3(false); }
   };
   const exportMelodyM4R = async () => {
     const duration = project.notes.reduce((max, n) => Math.max(max, (n.step + n.length) * 60 / project.bpm / 4), project.bars * 4 * 60 / project.bpm);
@@ -116,7 +125,7 @@ export default function App() {
   return <main className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">♪</div><div><strong>ChakuMelo</strong><small>RINGTONE STUDIO</small></div></div>
-      <div className="top-actions"><button className="button ghost" onClick={saveProject}>プロジェクト保存</button><label className="button ghost file-button">JSON読込<input type="file" accept=".json,application/json" onChange={e => void loadProject(e.target.files?.[0])}/></label><label className="button ghost file-button">MIDI読込<input type="file" accept=".mid,.midi,audio/midi" onChange={e => void loadMidi(e.target.files?.[0])}/></label><button className="button ghost" onClick={exportMidiFile}>MIDI書出</button><button className="button ghost" onClick={() => void exportAudio()} disabled={exporting}>{exporting ? '書き出し中…' : 'Android用WAV'}</button><button className="button primary" onClick={() => void exportMelodyM4R()} disabled={encodingM4R}>{encodingM4R ? 'M4R変換中…' : 'iPhone用M4R ↓'}</button></div>
+      <div className="top-actions"><button className="button ghost" onClick={saveProject}>プロジェクト保存</button><label className="button ghost file-button">JSON読込<input type="file" accept=".json,application/json" onChange={e => void loadProject(e.target.files?.[0])}/></label><label className="button ghost file-button">MIDI読込<input type="file" accept=".mid,.midi,audio/midi" onChange={e => void loadMidi(e.target.files?.[0])}/></label><button className="button ghost" onClick={exportMidiFile}>MIDI書出</button><button className="button ghost" onClick={() => void exportAudio()} disabled={exporting}>{exporting ? '書き出し中…' : '汎用WAV'}</button><button className="button ghost" onClick={() => void exportMelodyMp3()} disabled={encodingMp3}>{encodingMp3 ? 'MP3変換中…' : 'MP3書出'}</button><button className="button primary" onClick={() => void exportMelodyM4R()} disabled={encodingM4R}>{encodingM4R ? 'M4R変換中…' : 'iPhone用M4R ↓'}</button></div>
     </header>
     <section className="hero"><div><div className="eyebrow">MELODY EDITOR</div><h1>自分だけの着メロを、<span>作ろう。</span></h1><p>音を並べて、聴いて、着信音に。まずは自由にメロディを組み立てましょう。</p></div><div className="hero-note">♫</div></section>
     <section className="editor-card clip-panel">
@@ -139,7 +148,7 @@ export default function App() {
       <div className="editor-footer"><span>低音 ↑ 高音</span><span>{project.notes.length} NOTES　·　{project.bars} BARS</span></div>
     </section>
     <section className="bottom-grid">
-      <div className="editor-card note-inspector"><div className="eyebrow">NOTE SETTINGS</div><h2>音符の設定</h2>{selectedNote ? <><div className="inspector-row"><label>音程</label><strong>{pitchName(selectedNote.pitch)}</strong></div><div className="inspector-row"><label>音程</label><div className="range-wrap"><input type="range" min="60" max="84" value={selectedNote.pitch} onChange={e=>changeNote({pitch:Number(e.target.value)})}/><b>{pitchName(selectedNote.pitch)}</b></div></div><div className="inspector-row"><label>位置</label><div className="range-wrap"><input type="range" min="0" max={Math.max(0,steps-1)} value={selectedNote.step} onChange={e=>changeNote({step:Number(e.target.value)})}/><b>{selectedNote.step+1} / {steps}</b></div></div><div className="inspector-row"><label>長さ</label><div className="range-wrap"><input type="range" min="1" max="16" value={selectedNote.length} onChange={e => changeNote({length:Number(e.target.value)})}/><b>{selectedNote.length} step</b></div></div><div className="inspector-row"><label>ベロシティ</label><div className="range-wrap"><input type="range" min="0.1" max="1" step="0.05" value={selectedNote.velocity} onChange={e => changeNote({velocity:Number(e.target.value)})}/><b>{Math.round(selectedNote.velocity*100)}%</b></div></div><button className="button ghost" onClick={() => {const copy={...selectedNote,id:crypto.randomUUID(),step:Math.min(steps-1,selectedNote.step+selectedNote.length)};setProject(p=>({...p,notes:[...p.notes,copy]}));setSelected(copy.id)}}>音符を複製</button> <button className="button danger" onClick={() => {setProject(p=>({...p,notes:p.notes.filter(n=>n.id!==selected)}));setSelected(null)}}>選択した音符を削除</button></> : <p className="muted">ピアノロールの音符を選択すると、長さや強さを編集できます。</p>}</div>
+      <div className="editor-card note-inspector"><div className="eyebrow">NOTE SETTINGS</div><h2>音符の設定</h2>{selectedNote ? <><div className="inspector-row"><label>音程</label><strong>{pitchName(selectedNote.pitch)}</strong></div><div className="inspector-row"><label>音程</label><div className="range-wrap"><input type="range" min="60" max="84" value={selectedNote.pitch} onChange={e=>changeNote({pitch:Number(e.target.value)})}/><b>{pitchName(selectedNote.pitch)}</b></div></div><div className="inspector-row"><label>位置</label><div className="range-wrap"><input type="range" min="0" max={Math.max(0,steps-1)} value={selectedNote.step} onChange={e=>changeNote({step:Number(e.target.value)})}/><b>{selectedNote.step+1} / {steps}</b></div></div><div className="inspector-row"><label>長さ</label><div className="range-wrap"><input type="range" min="1" max="16" value={selectedNote.length} onChange={e => changeNote({length:Number(e.target.value)})}/><b>{selectedNote.length} step</b></div></div><div className="inspector-row"><label>音色</label><select value={selectedNote.waveform ?? 'triangle'} onChange={e=>changeNote({waveform:e.target.value as Note['waveform']})}><option value="sine">Sine · 柔らかい</option><option value="triangle">Triangle · 標準</option><option value="square">Square · 電子音</option><option value="sawtooth">Sawtooth · 明るい</option></select></div><div className="inspector-row"><label>ベロシティ</label><div className="range-wrap"><input type="range" min="0.1" max="1" step="0.05" value={selectedNote.velocity} onChange={e => changeNote({velocity:Number(e.target.value)})}/><b>{Math.round(selectedNote.velocity*100)}%</b></div></div><button className="button ghost" onClick={() => {const copy={...selectedNote,id:crypto.randomUUID(),step:Math.min(steps-1,selectedNote.step+selectedNote.length)};setProject(p=>({...p,notes:[...p.notes,copy]}));setSelected(copy.id)}}>音符を複製</button> <button className="button danger" onClick={() => {setProject(p=>({...p,notes:p.notes.filter(n=>n.id!==selected)}));setSelected(null)}}>選択した音符を削除</button></> : <p className="muted">ピアノロールの音符を選択すると、長さや強さを編集できます。</p>}</div>
       <div className="editor-card tips"><div className="eyebrow">HOW TO USE</div><h2>かんたん3ステップ</h2><ol><li><b>音符を追加</b><span>グリッド上の好きな位置をクリック。</span></li><li><b>メロディを調整</b><span>音符を選んで長さ・強さを変更。</span></li><li><b>試聴・書き出し</b><span>再生して確認し、WAV形式で保存。</span></li></ol></div>
     </section>
     <footer>ChakuMelo <span>·</span> Create your own ringtone.</footer>
