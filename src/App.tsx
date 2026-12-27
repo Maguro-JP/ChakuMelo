@@ -115,6 +115,20 @@ export default function App() {
   const exportClip = () => { if (!clipBuffer) return; const blob = exportClipWav(clipBuffer, clipStart, clipEnd, { fadeIn, fadeOut, gain: clipGain / 100, normalize }); saveBlob(blob, (clipName.replace(/\\.[^.]+$/, '') || 'ringtone') + '-trimmed.wav'); };
   const exportMidiFile = () => { const blob = exportMidi(project); saveBlob(blob, (project.name || 'chakumelo') + '.mid'); };
   const loadMidi = async (file?: File) => { if (!file) return; try { setProject(importMidi(await file.arrayBuffer(), file.name.replace(/\.mid(i)?$/i, '') || 'MIDI')); setSelected(null); } catch { alert('MIDIファイルを読み込めませんでした。'); } };
+  const loadSample = async (sample: string) => {
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}samples/${sample}.json`);
+      if (!response.ok) throw new Error('sample not found');
+      const data: unknown = await response.json();
+      if (!isValidProject(data)) throw new Error('invalid sample');
+      setProject(data);
+      setSelected(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      console.error(error);
+      alert('サンプルを読み込めませんでした。ページを再読み込みしてお試しください。');
+    }
+  };
   const saveProject = () => {
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
     saveBlob(blob, (project.name || 'chakumelo') + '.json');
@@ -134,6 +148,14 @@ export default function App() {
       <div className="top-actions"><button className="button ghost" onClick={saveProject}>プロジェクト保存</button><label className="button ghost file-button">JSON読込<input type="file" accept=".json,application/json" onChange={e => void loadProject(e.target.files?.[0])}/></label><label className="button ghost file-button">MIDI読込<input type="file" accept=".mid,.midi,audio/midi" onChange={e => void loadMidi(e.target.files?.[0])}/></label><button className="button ghost" onClick={exportMidiFile}>MIDI書出</button><button className="button ghost" onClick={() => void exportAudio()} disabled={exporting}>{exporting ? '書き出し中…' : '汎用WAV'}</button><button className="button ghost" onClick={() => void exportMelodyMp3()} disabled={encodingMp3}>{encodingMp3 ? 'MP3変換中…' : 'MP3書出'}</button><button className="button primary" onClick={() => void exportMelodyM4R()} disabled={encodingM4R}>{encodingM4R ? 'M4R変換中…' : 'iPhone用M4R ↓'}</button></div>
     </header>
     <section className="hero"><div><div className="eyebrow">MELODY EDITOR</div><h1>自分だけの着メロを、<span>作ろう。</span></h1><p>音を並べて、聴いて、着信音に。まずは自由にメロディを組み立てましょう。</p></div><div className="hero-note">♫</div></section>
+    <section className="sample-library">
+      <div className="sample-heading"><div><div className="eyebrow">START WITH A SAMPLE</div><h2>サンプルから始める</h2><p>サンプルを読み込んで、音色やメロディを自由に編集できます。</p></div><a href={`${import.meta.env.BASE_URL}samples/README.md`} target="_blank" rel="noreferrer">サンプルの使い方 ↗</a></div>
+      <div className="sample-grid">
+        <article className="sample-card"><div className="sample-icon spark">✳</div><div className="sample-info"><h3>Spark Pop</h3><p>明るく弾むポップ系 · 124 BPM</p><span>TRIANGLE / SINE / SQUARE</span></div><button className="button primary" onClick={() => void loadSample('spark-pop')}>このサンプルを使う</button></article>
+        <article className="sample-card"><div className="sample-icon retro">▦</div><div className="sample-info"><h3>Retro Pulse</h3><p>レトロゲーム風 · 138 BPM</p><span>SQUARE / SAWTOOTH</span></div><button className="button primary" onClick={() => void loadSample('retro-pulse')}>このサンプルを使う</button></article>
+        <article className="sample-card"><div className="sample-icon bell">◖</div><div className="sample-info"><h3>Soft Bell</h3><p>柔らかな通知音 · 96 BPM</p><span>SINE / TRIANGLE</span></div><button className="button primary" onClick={() => void loadSample('soft-bell')}>このサンプルを使う</button></article>
+      </div>
+    </section>
     <section className="editor-card clip-panel">
       <div className="section-heading"><div><div className="eyebrow">AUDIO RINGTONE MAKER</div><h2>音声ファイルから着メロを作る</h2></div><label className="button ghost file-button">音声ファイルを選択<input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" onChange={e => void loadAudio(e.target.files?.[0])}/></label></div>
       {clipBuffer ? <><div className="clip-meta"><strong>{clipName}</strong><span>{clipBuffer.duration.toFixed(2)} 秒 · {clipBuffer.numberOfChannels} ch · {clipBuffer.sampleRate} Hz</span></div>
