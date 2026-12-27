@@ -94,6 +94,15 @@ export default function App() {
     catch (error) { console.error(error); alert('M4R変換に失敗しました。インターネット接続を確認して再試行してください。'); }
     finally { setEncodingM4R(false); }
   };
+  const exportClipMp3 = async () => {
+    if (!clipBuffer) return;
+    setEncodingMp3(true);
+    try {
+      const wav = exportClipWav(clipBuffer, clipStart, clipEnd, { fadeIn, fadeOut, gain: clipGain / 100, normalize });
+      saveBlob(await encodeMp3(wav), (clipName.replace(/\\.[^.]+$/, '') || 'ringtone') + '.mp3');
+    } catch (error) { console.error(error); alert('MP3変換に失敗しました。もう一度お試しください。'); }
+    finally { setEncodingMp3(false); }
+  };
   const exportClipM4R = async () => {
     if (!clipBuffer) return;
     if (clipEnd - clipStart > 40) { alert('iPhoneの着信音は40秒以内にしてください。終了位置を短くしてください。'); return; }
@@ -130,7 +139,7 @@ export default function App() {
       {clipBuffer ? <><div className="clip-meta"><strong>{clipName}</strong><span>{clipBuffer.duration.toFixed(2)} 秒 · {clipBuffer.numberOfChannels} ch · {clipBuffer.sampleRate} Hz</span></div>
         <div className="clip-range"><label>開始 <b>{clipStart.toFixed(2)}s</b></label><input type="range" min="0" max={Math.max(0.1,clipBuffer.duration)} step="0.01" value={clipStart} onChange={e=>setClipStart(Math.min(Number(e.target.value),clipEnd-0.05))}/></div>
         <div className="clip-range"><label>終了 <b>{clipEnd.toFixed(2)}s</b></label><input type="range" min="0.1" max={Math.max(0.1,clipBuffer.duration)} step="0.01" value={clipEnd} onChange={e=>setClipEnd(Math.max(Number(e.target.value),clipStart+0.05))}/></div>
-        <div className="clip-options"><label>フェードイン <b>{fadeIn.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeIn} onChange={e=>setFadeIn(Number(e.target.value))}/></label><label>フェードアウト <b>{fadeOut.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeOut} onChange={e=>setFadeOut(Number(e.target.value))}/></label><label>音量 <b>{clipGain}%</b><input type="range" min="0" max="200" step="5" value={clipGain} onChange={e=>setClipGain(Number(e.target.value))}/></label><label className="check-option"><input type="checkbox" checked={normalize} onChange={e=>setNormalize(e.target.checked)}/> 音量を自動正規化</label></div><div className="clip-actions"><button className="button ghost" onClick={()=>void previewClip(clipBuffer,clipStart,clipEnd)}>▶ 選択範囲を試聴</button><button className="button ghost" onClick={exportClip}>Android用WAV保存</button><button className="button primary" onClick={()=>void exportClipM4R()} disabled={encodingM4R}>{encodingM4R ? "M4R変換中…" : "iPhone用M4R保存"}</button><span>選択範囲 {Math.max(0,clipEnd-clipStart).toFixed(2)} 秒</span></div>
+        <div className="clip-options"><label>フェードイン <b>{fadeIn.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeIn} onChange={e=>setFadeIn(Number(e.target.value))}/></label><label>フェードアウト <b>{fadeOut.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeOut} onChange={e=>setFadeOut(Number(e.target.value))}/></label><label>音量 <b>{clipGain}%</b><input type="range" min="0" max="200" step="5" value={clipGain} onChange={e=>setClipGain(Number(e.target.value))}/></label><label className="check-option"><input type="checkbox" checked={normalize} onChange={e=>setNormalize(e.target.checked)}/> 音量を自動正規化</label></div><div className="clip-actions"><button className="button ghost" onClick={()=>void previewClip(clipBuffer,clipStart,clipEnd)}>▶ 選択範囲を試聴</button><button className="button ghost" onClick={exportClip}>WAV保存</button><button className="button ghost" onClick={() => void exportClipMp3()} disabled={encodingMp3}>{encodingMp3 ? "MP3変換中…" : "MP3保存"}</button><button className="button primary" onClick={()=>void exportClipM4R()} disabled={encodingM4R}>{encodingM4R ? "M4R変換中…" : "iPhone用M4R保存"}</button><span>選択範囲 {Math.max(0,clipEnd-clipStart).toFixed(2)} 秒</span></div>
       </> : <p className="muted">MP3・WAV・M4Aなどの音声を読み込み、開始・終了位置を指定して必要な部分だけ書き出せます。</p>}
     </section>
     <section className="control-panel">
