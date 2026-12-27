@@ -5,14 +5,14 @@ import { decodeAudioFile, exportClipWav, previewClip } from './clip';
 import { encodeM4R, encodeMp3 } from './m4r';
 import type { Note, Project } from './types';
 
-const PITCHES = Array.from({ length: 25 }, (_, i) => 84 - i);
+const PITCHES = Array.from({ length: 49 }, (_, i) => 96 - i);
 const names = ['ド','ド♯','レ','レ♯','ミ','ファ','ファ♯','ソ','ソ♯','ラ','ラ♯','シ'];
 const pitchName = (pitch: number) => `${names[pitch % 12]} ${Math.floor(pitch / 12) - 1}`;
 function isValidProject(value: unknown): value is Project {
   if (!value || typeof value !== 'object') return false;
   const data = value as Partial<Project>;
   if (typeof data.name !== 'string' || typeof data.bpm !== 'number' || !Number.isFinite(data.bpm) || data.bpm < 40 || data.bpm > 240) return false;
-  if (typeof data.bars !== 'number' || ![1, 2, 4, 8].includes(data.bars) || !Array.isArray(data.notes)) return false;
+  if (typeof data.bars !== 'number' || ![1, 2, 4, 8, 16, 32].includes(data.bars) || !Array.isArray(data.notes)) return false;
   return data.notes.every((item) => {
     if (!item || typeof item !== 'object') return false;
     const note = item as Partial<Note>;
@@ -139,12 +139,12 @@ export default function App() {
     <section className="control-panel">
       <div className="project-name"><label>PROJECT NAME</label><input value={project.name} onChange={e => update({name:e.target.value})}/></div>
       <div className="control"><label>TEMPO</label><div className="stepper"><button onClick={() => update({bpm:Math.max(40,project.bpm-5)})}>−</button><b>{project.bpm}</b><span>BPM</span><button onClick={() => update({bpm:Math.min(240,project.bpm+5)})}>＋</button></div></div>
-      <div className="control"><label>LENGTH</label><select value={project.bars} onChange={e => update({bars:Number(e.target.value)})}><option value={1}>1 小節</option><option value={2}>2 小節</option><option value={4}>4 小節</option><option value={8}>8 小節</option></select></div>
+      <div className="control"><label>LENGTH</label><select value={project.bars} onChange={e => update({bars:Number(e.target.value)})}><option value={1}>1 小節</option><option value={2}>2 小節</option><option value={4}>4 小節</option><option value={8}>8 小節</option><option value={16}>16 小節</option><option value={32}>32 小節</option></select></div>
       <button className="play-button" onClick={() => void play()} disabled={playing || !project.notes.length}>{playing ? '再生中…' : '▶  試聴する'}</button>
     </section>
     <section className="editor-card">
       <div className="section-heading"><div><div className="eyebrow">PIANO ROLL</div><h2>メロディエディター</h2></div><div className="hint">マス目をクリックして音符を追加</div></div>
-      <div className="piano-wrap"><div className="pitch-labels">{PITCHES.map(p => <div key={p} className={p%12===0?'c-key':''}>{pitchName(p)}</div>)}</div><div className="grid-scroll"><div className="piano-grid" style={{gridTemplateColumns:`repeat(${steps}, minmax(28px, 1fr))`}}>{PITCHES.map(p => <div className="pitch-row" key={p}>{Array.from({length:steps},(_,s) => <button key={s} aria-label={`${pitchName(p)} step ${s+1}`} className={`cell ${s%4===0?'beat':''} ${s%16===0?'bar-start':''}`} onClick={() => addNote(p,s)} />)}</div>)}{sorted.map(n => <button key={n.id} title={`${pitchName(n.pitch)} / ${n.length} steps`} className={`note-block ${selected===n.id?'selected':''}`} style={{left:`calc(${n.step} * (100% / ${steps}))`,top:`calc(${(84-n.pitch)} * 28px)`,width:`calc(${n.length} * (100% / ${steps}) - 3px)`}} onClick={() => setSelected(n.id)}>{pitchName(n.pitch)}</button>)}</div></div></div>
+      <div className="piano-wrap"><div className="pitch-labels">{PITCHES.map(p => <div key={p} className={p%12===0?'c-key':''}>{pitchName(p)}</div>)}</div><div className="grid-scroll"><div className="piano-grid" style={{gridTemplateColumns:`repeat(${steps}, minmax(28px, 1fr))`}}>{PITCHES.map(p => <div className="pitch-row" key={p}>{Array.from({length:steps},(_,s) => <button key={s} aria-label={`${pitchName(p)} step ${s+1}`} className={`cell ${s%4===0?'beat':''} ${s%16===0?'bar-start':''}`} onClick={() => addNote(p,s)} />)}</div>)}{sorted.map(n => <button key={n.id} title={`${pitchName(n.pitch)} / ${n.length} steps`} className={`note-block ${selected===n.id?'selected':''}`} style={{left:`calc(${n.step} * (100% / ${steps}))`,top:`calc(${(96-n.pitch)} * 28px)`,width:`calc(${n.length} * (100% / ${steps}) - 3px)`}} onClick={() => setSelected(n.id)}>{pitchName(n.pitch)}</button>)}</div></div></div>
       <div className="editor-footer"><span>低音 ↑ 高音</span><span>{project.notes.length} NOTES　·　{project.bars} BARS</span></div>
     </section>
     <section className="bottom-grid">
