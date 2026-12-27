@@ -65,6 +65,6 @@ export function importMidi(buffer: ArrayBuffer, name='インポートしたMIDI'
   const notes:Note[]=raw.map((n,i)=>({id:`midi-${i}-${n.pitch}-${n.start}`,pitch:n.pitch,step:Math.max(0,Math.round(n.start/division*4)),length:Math.max(1,Math.round((n.end-n.start)/division*4)),velocity:n.velocity}));
   const beatSeconds=tempo/1_000_000, bpm=Math.max(40,Math.min(240,Math.round(60/beatSeconds)));
   const lastStep=notes.reduce((m,n)=>Math.max(m,n.step+n.length),16);
-  const bars=Math.max(1,Math.min(8,Math.ceil(lastStep/16)));
+  const bars=Math.max(1,Math.min(32,Math.ceil(lastStep/16)));
   return {name,bpm,bars,notes};
 }
