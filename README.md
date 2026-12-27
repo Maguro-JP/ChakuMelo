@@ -22,6 +22,14 @@
 - 音符ごとの4種類の波形音色（Sine / Triangle / Square / Sawtooth）
 - iPhone向け書き出しは40秒制限を事前チェック
 
+## サンプルプロジェクト
+
+`JSON読込` から次のサンプルを読み込めます。各サンプルは音符ごとに音色を変えたオリジナルの短い着信音です。
+
+- [Spark Pop](samples/spark-pop.json)
+- [Retro Pulse](samples/retro-pulse.json)
+- [Soft Bell](samples/soft-bell.json)
+
 ## 開発環境
 
 - Node.js 20 以上
