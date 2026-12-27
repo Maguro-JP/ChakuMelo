@@ -50,6 +50,8 @@ export async function renderWav(notes: Note[], bpm: number, bars: number): Promi
   }
   const buffer = await offline.startRendering();
   const samples = buffer.getChannelData(0);
+  const peak = samples.reduce((value, sample) => Math.max(value, Math.abs(sample)), 0);
+  const normalization = peak > 0 ? Math.min(0.92 / peak, 1) : 1;
   const bytes = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(bytes);
   const write = (offset: number, value: string) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
@@ -59,7 +61,7 @@ export async function renderWav(notes: Note[], bpm: number, bars: number): Promi
   view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
   write(36, 'data'); view.setUint32(40, samples.length * 2, true);
   for (let i = 0; i < samples.length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
+    const s = Math.max(-1, Math.min(1, samples[i] * normalization));
     view.setInt16(44 + i * 2, s < 0 ? s * 32768 : s * 32767, true);
   }
   return new Blob([bytes], { type: 'audio/wav' });
