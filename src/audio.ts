@@ -10,7 +10,7 @@ export async function playSequence(notes: Note[], bpm: number, bars: number) {
   for (const note of notes) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
+    osc.type = note.waveform ?? 'triangle';
     osc.frequency.value = frequency(note.pitch);
     const at = start + note.step * beat / 4;
     const duration = Math.max(0.06, note.length * beat / 4);
@@ -36,7 +36,7 @@ export async function renderWav(notes: Note[], bpm: number, bars: number): Promi
   for (const note of notes) {
     const osc = offline.createOscillator();
     const gain = offline.createGain();
-    osc.type = 'triangle';
+    osc.type = note.waveform ?? 'triangle';
     osc.frequency.value = frequency(note.pitch);
     const at = note.step * beat / 4;
     const length = note.length * beat / 4;
