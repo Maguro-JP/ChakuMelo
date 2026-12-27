@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { playSequence, renderWav } from './audio';
+import { playSequence, renderWav, convertToInfobarWav } from './audio';
 import { exportMidi, importMidi } from './midi';
 import { decodeAudioFile, exportClipWav, previewClip } from './clip';
 import { encodeM4R } from './m4r';
@@ -38,6 +38,7 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [encodingM4R, setEncodingM4R] = useState(false);
+  const [exportingInfobar, setExportingInfobar] = useState(false);
   const [clipBuffer, setClipBuffer] = useState<AudioBuffer | null>(null);
   const [clipName, setClipName] = useState('');
   const [clipStart, setClipStart] = useState(0);
@@ -79,6 +80,27 @@ export default function App() {
     const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
+  const exportMelodyInfobar = async () => {
+    setExportingInfobar(true);
+    try {
+      const wav = await renderWav(project.notes, project.bpm, project.bars);
+      saveBlob(await convertToInfobarWav(wav), (project.name || 'chakumelo') + '-INFOBAR-ZERO.wav');
+    } catch (error) {
+      console.error(error);
+      alert('INFOBAR ZERO用WAVの作成に失敗しました。別のブラウザで再試行してください。');
+    } finally { setExportingInfobar(false); }
+  };
+  const exportClipInfobar = async () => {
+    if (!clipBuffer) return;
+    setExportingInfobar(true);
+    try {
+      const wav = exportClipWav(clipBuffer, clipStart, clipEnd, { fadeIn, fadeOut, gain: clipGain / 100, normalize });
+      saveBlob(await convertToInfobarWav(wav), (clipName.replace(/\\.[^.]+$/, '') || 'ringtone') + '-INFOBAR-ZERO.wav');
+    } catch (error) {
+      console.error(error);
+      alert('INFOBAR ZERO用WAVの作成に失敗しました。別のブラウザで再試行してください。');
+    } finally { setExportingInfobar(false); }
+  };
   const exportMelodyM4R = async () => {
     const duration = project.notes.reduce((max, n) => Math.max(max, (n.step + n.length) * 60 / project.bpm / 4), project.bars * 4 * 60 / project.bpm);
     if (duration > 40) { alert('iPhoneの着信音は40秒以内にしてください。小節数またはテンポを調整してください。'); return; }
@@ -116,7 +138,7 @@ export default function App() {
   return <main className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-mark">♪</div><div><strong>ChakuMelo</strong><small>RINGTONE STUDIO</small></div></div>
-      <div className="top-actions"><button className="button ghost" onClick={saveProject}>プロジェクト保存</button><label className="button ghost file-button">JSON読込<input type="file" accept=".json,application/json" onChange={e => void loadProject(e.target.files?.[0])}/></label><label className="button ghost file-button">MIDI読込<input type="file" accept=".mid,.midi,audio/midi" onChange={e => void loadMidi(e.target.files?.[0])}/></label><button className="button ghost" onClick={exportMidiFile}>MIDI書出</button><button className="button ghost" onClick={() => void exportAudio()} disabled={exporting}>{exporting ? '書き出し中…' : 'Android用WAV'}</button><button className="button primary" onClick={() => void exportMelodyM4R()} disabled={encodingM4R}>{encodingM4R ? 'M4R変換中…' : 'iPhone用M4R ↓'}</button></div>
+      <div className="top-actions"><button className="button ghost" onClick={saveProject}>プロジェクト保存</button><label className="button ghost file-button">JSON読込<input type="file" accept=".json,application/json" onChange={e => void loadProject(e.target.files?.[0])}/></label><label className="button ghost file-button">MIDI読込<input type="file" accept=".mid,.midi,audio/midi" onChange={e => void loadMidi(e.target.files?.[0])}/></label><button className="button ghost" onClick={exportMidiFile}>MIDI書出</button><button className="button ghost" onClick={() => void exportAudio()} disabled={exporting}>{exporting ? '書き出し中…' : 'Android用WAV'}</button><button className="button ghost" onClick={() => void exportMelodyInfobar()} disabled={exportingInfobar}>{exportingInfobar ? '変換中…' : 'INFOBAR ZERO用WAV'}</button><button className="button primary" onClick={() => void exportMelodyM4R()} disabled={encodingM4R}>{encodingM4R ? 'M4R変換中…' : 'iPhone用M4R ↓'}</button></div>
     </header>
     <section className="hero"><div><div className="eyebrow">MELODY EDITOR</div><h1>自分だけの着メロを、<span>作ろう。</span></h1><p>音を並べて、聴いて、着信音に。まずは自由にメロディを組み立てましょう。</p></div><div className="hero-note">♫</div></section>
     <section className="editor-card clip-panel">
@@ -124,8 +146,8 @@ export default function App() {
       {clipBuffer ? <><div className="clip-meta"><strong>{clipName}</strong><span>{clipBuffer.duration.toFixed(2)} 秒 · {clipBuffer.numberOfChannels} ch · {clipBuffer.sampleRate} Hz</span></div>
         <div className="clip-range"><label>開始 <b>{clipStart.toFixed(2)}s</b></label><input type="range" min="0" max={Math.max(0.1,clipBuffer.duration)} step="0.01" value={clipStart} onChange={e=>setClipStart(Math.min(Number(e.target.value),clipEnd-0.05))}/></div>
         <div className="clip-range"><label>終了 <b>{clipEnd.toFixed(2)}s</b></label><input type="range" min="0.1" max={Math.max(0.1,clipBuffer.duration)} step="0.01" value={clipEnd} onChange={e=>setClipEnd(Math.max(Number(e.target.value),clipStart+0.05))}/></div>
-        <div className="clip-options"><label>フェードイン <b>{fadeIn.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeIn} onChange={e=>setFadeIn(Number(e.target.value))}/></label><label>フェードアウト <b>{fadeOut.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeOut} onChange={e=>setFadeOut(Number(e.target.value))}/></label><label>音量 <b>{clipGain}%</b><input type="range" min="0" max="200" step="5" value={clipGain} onChange={e=>setClipGain(Number(e.target.value))}/></label><label className="check-option"><input type="checkbox" checked={normalize} onChange={e=>setNormalize(e.target.checked)}/> 音量を自動正規化</label></div><div className="clip-actions"><button className="button ghost" onClick={()=>void previewClip(clipBuffer,clipStart,clipEnd)}>▶ 選択範囲を試聴</button><button className="button ghost" onClick={exportClip}>Android用WAV保存</button><button className="button primary" onClick={()=>void exportClipM4R()} disabled={encodingM4R}>{encodingM4R ? "M4R変換中…" : "iPhone用M4R保存"}</button><span>選択範囲 {Math.max(0,clipEnd-clipStart).toFixed(2)} 秒</span></div>
-      </> : <p className="muted">MP3・WAV・M4Aなどの音声を読み込み、開始・終了位置を指定して必要な部分だけWAVに書き出せます。対応形式はブラウザの音声デコーダーに依存します。</p>}
+        <div className="clip-options"><label>フェードイン <b>{fadeIn.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeIn} onChange={e=>setFadeIn(Number(e.target.value))}/></label><label>フェードアウト <b>{fadeOut.toFixed(2)}s</b><input type="range" min="0" max={Math.min(2,Math.max(0.05,clipEnd-clipStart))} step="0.05" value={fadeOut} onChange={e=>setFadeOut(Number(e.target.value))}/></label><label>音量 <b>{clipGain}%</b><input type="range" min="0" max="200" step="5" value={clipGain} onChange={e=>setClipGain(Number(e.target.value))}/></label><label className="check-option"><input type="checkbox" checked={normalize} onChange={e=>setNormalize(e.target.checked)}/> 音量を自動正規化</label></div><div className="clip-actions"><button className="button ghost" onClick={()=>void previewClip(clipBuffer,clipStart,clipEnd)}>▶ 選択範囲を試聴</button><button className="button ghost" onClick={exportClip}>Android用WAV保存</button><button className="button ghost" onClick={() => void exportClipInfobar()} disabled={exportingInfobar}>{exportingInfobar ? '変換中…' : 'INFOBAR ZERO用WAV保存'}</button><button className="button primary" onClick={()=>void exportClipM4R()} disabled={encodingM4R}>{encodingM4R ? "M4R変換中…" : "iPhone用M4R保存"}</button><span>選択範囲 {Math.max(0,clipEnd-clipStart).toFixed(2)} 秒</span></div>
+      </> : <p className="muted">MP3・WAV・M4Aなどの音声を読み込み、開始・終了位置を指定して必要な部分だけ書き出せます。INFOBAR ZERO向けは44.1kHz・16bit・ステレオPCM WAVに変換します。</p>}
     </section>
     <section className="control-panel">
       <div className="project-name"><label>PROJECT NAME</label><input value={project.name} onChange={e => update({name:e.target.value})}/></div>
