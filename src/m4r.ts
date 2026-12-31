@@ -17,7 +17,10 @@ async function getEncoder(onLog?: (message: string) => void): Promise<FFmpeg> {
       });
       instance = ffmpeg;
       return ffmpeg;
-    })().catch((error) => { loading = null; throw error; });
+    })().catch((error) => {
+      loading = null;
+      throw error;
+    });
   }
   return loading;
 }
@@ -27,7 +30,19 @@ export async function encodeM4R(wav: Blob, onLog?: (message: string) => void): P
   const input = 'chakumelo-input.wav';
   const output = 'chakumelo-ringtone.m4r';
   await ffmpeg.writeFile(input, await fetchFile(wav));
-  const exitCode = await ffmpeg.exec(['-y', '-i', input, '-vn', '-c:a', 'aac', '-b:a', '128k', '-f', 'ipod', output]);
+  const exitCode = await ffmpeg.exec([
+    '-y',
+    '-i',
+    input,
+    '-vn',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '128k',
+    '-f',
+    'ipod',
+    output,
+  ]);
   if (exitCode !== 0) throw new Error(`AAC encoding failed: ${exitCode}`);
   const data = await ffmpeg.readFile(output);
   await ffmpeg.deleteFile(input);
@@ -42,7 +57,21 @@ export async function encodeMp3(wav: Blob, bitrate = 192): Promise<Blob> {
   const output = 'chakumelo-ringtone.mp3';
   await ffmpeg.writeFile(input, await fetchFile(wav));
   const selectedBitrate = String(Math.max(96, Math.min(320, bitrate))) + 'k';
-  const exitCode = await ffmpeg.exec(['-y', '-i', input, '-vn', '-c:a', 'libmp3lame', '-b:a', selectedBitrate, '-ar', '44100', '-ac', '2', output]);
+  const exitCode = await ffmpeg.exec([
+    '-y',
+    '-i',
+    input,
+    '-vn',
+    '-c:a',
+    'libmp3lame',
+    '-b:a',
+    selectedBitrate,
+    '-ar',
+    '44100',
+    '-ac',
+    '2',
+    output,
+  ]);
   if (exitCode !== 0) throw new Error('MP3 encoding failed: ' + exitCode);
   const data = await ffmpeg.readFile(output);
   await ffmpeg.deleteFile(input);
