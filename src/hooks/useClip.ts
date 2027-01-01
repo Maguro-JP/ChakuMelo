@@ -5,15 +5,41 @@ import {
   USUAL_CLIP_SECONDS,
   type ClipSettings,
 } from '../clip';
-import { recallClip, rememberClip, type ClipFile } from '../clipMemory';
+import { recallClip, rememberClip } from '../clipMemory';
 import { withoutExtension } from '../download';
-import { createHistory } from '../history';
+import { createHistory, type History } from '../history';
 import { quoted } from '../quoted';
 import { isSongName } from '../songFile';
 import { useAutoSave } from './useAutoSave';
 import { useHistory } from './useHistory';
 
-export type Clip = { file: ClipFile; buffer: AudioBuffer; settings: ClipSettings };
+export type Clip = {
+  file: File;
+  buffer: AudioBuffer;
+  settings: ClipSettings;
+  /** この画面で録音したもの。ファイルと違い、選び直すことができない */
+  recorded: boolean;
+};
+
+/** 残しておく録音の数。長い録音が続いても、メモリを使い切らないようにする */
+const MAX_RECORDINGS = 5;
+
+/**
+ * 別の音声に替えるときに、「元に戻す」で戻れるように残すもの。
+ * 音声は1曲で100MBを超えることもあるので、ファイルは直前の1つだけにする。
+ * 録音は選び直せないため、取り直しを続けても前のものを残す。
+ */
+function keepForUndo({ past, present, future }: History<Clip | null>): Clip[] {
+  const latest = new Map<AudioBuffer, Clip>();
+  for (const clip of [...past, ...future, present]) {
+    if (!clip) continue;
+    // 同じ音声は、最後の状態だけを、最後の順番で残す
+    latest.delete(clip.buffer);
+    latest.set(clip.buffer, clip);
+  }
+  const recordings = [...latest.values()].filter((clip) => clip.recorded).slice(-MAX_RECORDINGS);
+  return [...latest.values()].filter((clip) => clip === present || recordings.includes(clip));
+}
 
 /** 音声の切り出しの状態。音声を読み込むまで、clip は null */
 export function useClip(callbacks: {
@@ -31,7 +57,7 @@ export function useClip(callbacks: {
     if (clip) setRemembered(rememberClip(clip.file, clip.settings));
   });
 
-  const load = async (file: File) => {
+  const load = async (file: File, recorded = false) => {
     latestLoad.current += 1;
     const id = latestLoad.current;
     // 読み込んでいる間に別のファイルを選んだら、後から選んだほうだけを使う
@@ -42,11 +68,14 @@ export function useClip(callbacks: {
       if (outdated()) return;
       const { duration } = buffer;
       const settings = recallClip(file, duration) ?? createClipSettings(duration);
-      // 音声は1曲で100MBを超えることもある。抱え込まないように、戻れるのは直前の1つまでにする
-      setHistory(({ present }) =>
-        createHistory<Clip | null>({ file, buffer, settings }, present ? [present] : []),
+      setHistory((current) =>
+        createHistory<Clip | null>({ file, buffer, settings, recorded }, keepForUndo(current)),
       );
-      const messages = [`${quoted(withoutExtension(file.name))}を読み込みました。`];
+      const messages = [
+        recorded
+          ? `${duration.toFixed(1)} 秒を録音しました。`
+          : `${quoted(withoutExtension(file.name))}を読み込みました。`,
+      ];
       if (settings.start > 0 || settings.endChosen) {
         messages.push('前に選んだ範囲から続けられます。');
       } else if (duration > USUAL_CLIP_SECONDS) {
@@ -55,6 +84,10 @@ export function useClip(callbacks: {
       callbacks.onLoad(messages.join(''), clip !== null);
     } catch (error) {
       if (outdated()) return;
+      if (recorded) {
+        callbacks.onError('録音できませんでした。もう少し長く録音してみてください。', error);
+        return;
+      }
       const reason = isSongName(file.name)
         ? 'MIDI や保存した曲は、画面の上の「開く」で選んでください。'
         : 'MP3・WAV・M4A などの、著作権保護の付いていないファイルを選んでください。';

@@ -13,7 +13,8 @@ export type Playback = { stop: () => void; elapsedSeconds: () => number };
  */
 function playInSilentMode(): void {
   const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
-  if (audioSession) audioSession.type = 'playback';
+  // 録音の間に切り替えると、マイクが止まる
+  if (audioSession && audioSession.type !== 'play-and-record') audioSession.type = 'playback';
 }
 
 /**

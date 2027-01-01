@@ -27,6 +27,7 @@
 - `src/hooks/`: 状態と時間の流れ（履歴、自動保存、再生、書き出し、お知らせ、ピアノロールの送り）。「元に戻す」は、曲も切り出しも `useHistory` を使う
 - `src/project.ts`: 曲のデータの決まりと検証。`src/songFile.ts` が JSON と MIDI を見分けて読む。画面に出す音符は `visibleNotes`、鳴らす音符と書き出す音符は `audibleNotes` を使う
 - `src/audio.ts`、`src/clip.ts`: 波形を作る。試聴（`playback.ts`）と書き出し（`wav.ts` → `encode.ts`）は同じ波形を使う
+- `src/recorder.ts`: マイクとライン入力。録音は `useClip` の `load` に渡し、音声ファイルと同じ道を通す
 - `src/draft.ts`、`src/clipMemory.ts`: ブラウザに自動で残すもの（編集中の曲、切り出しの範囲）
 - `src/style.css`: 色は `:root`、マスの寸法は `.roll-canvas` の `--cell` だけで決める
 - `samples/`: ビルドに含めるサンプル。登録は `src/samples.ts`

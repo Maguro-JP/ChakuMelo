@@ -760,6 +760,78 @@ input.number-field {
   color: var(--text-dim);
 }
 
+.clip-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- 録音 ---- */
+
+.recorder {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 14px 28px;
+  margin-bottom: 16px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.recorder > p,
+.recorder > .listen {
+  grid-column: 1 / -1;
+}
+
+.level {
+  display: flex;
+  align-items: center;
+  height: 40px;
+}
+
+.level > span,
+.level::before {
+  height: 12px;
+  border-radius: 2px;
+}
+
+/* 溝と中身を同じ場所に重ねる */
+.level::before {
+  flex: 0 0 100%;
+  border: 1px solid var(--line-strong);
+  background: var(--page);
+  content: '';
+}
+
+.level > span {
+  flex: 0 0 100%;
+  margin-left: -100%;
+  background: var(--accent);
+  scale: 0 1;
+  transform-origin: left;
+}
+
+/* 空でも場所を取っておき、出たときに下のボタンをずらさない */
+.level-warning {
+  min-height: 1.7em;
+  color: var(--alert);
+}
+
+.recording-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 16px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.recording-status p {
+  flex: 1 1 260px;
+}
+
 .clip-range {
   display: grid;
   gap: 8px;

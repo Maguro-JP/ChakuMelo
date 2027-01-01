@@ -347,7 +347,7 @@ export default function App() {
           <ExportButtons
             source="melody"
             seconds={projectSeconds(project)}
-            shortenHint="小節を減らすか、テンポを上げてください。途中だけを使うなら、WAV に書き出してから、下の「音声ファイルから作る」で切り出せます。"
+            shortenHint="小節を減らすか、テンポを上げてください。途中だけを使うなら、WAV に書き出してから、下の「録音や音声ファイルから作る」で切り出せます。"
             progress={exporter.progress}
             disabled={notes.length === 0}
             onExport={(format) =>
@@ -379,6 +379,8 @@ export default function App() {
             void player.play('clip', render);
           }}
           onStop={() => player.stop('clip')}
+          onSilence={() => player.stop()}
+          onSaveFile={saveFile}
           onExport={runExport}
         />
 

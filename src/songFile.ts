@@ -56,7 +56,7 @@ function readSaved(data: ArrayBuffer, filename: string): OpenedSong {
 export function readSong(data: ArrayBuffer, filename: string): OpenedSong {
   const midi = isMidi(data);
   if (!midi && isAudioName(filename)) {
-    throw new SongFileError('音声ファイルは、下の「音声ファイルから作る」で選んでください。');
+    throw new SongFileError('音声ファイルは、下の「録音や音声ファイルから作る」で選んでください。');
   }
   try {
     return midi ? readMidi(data, filename) : readSaved(data, filename);

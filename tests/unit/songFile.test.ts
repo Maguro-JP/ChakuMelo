@@ -80,6 +80,6 @@ describe('readSong', () => {
   });
 
   it('音声ファイルを選んだ人には、使える場所を案内する', () => {
-    expect(() => readSong(toBuffer('ID3'), '着信音.MP3')).toThrow('「音声ファイルから作る」');
+    expect(() => readSong(toBuffer('ID3'), '着信音.MP3')).toThrow('「録音や音声ファイルから作る」');
   });
 });

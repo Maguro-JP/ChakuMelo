@@ -184,7 +184,7 @@ const audioFile = async (name: string, pitches: number[], sampleRate = 44_100) =
 };
 /** 70秒の音声 */
 const longAudioFile = () => audioFile('長い曲.wav', new Array<number>(70).fill(69), 8000);
-const clipOf = (page: Page) => page.getByRole('region', { name: '音声ファイルから作る' });
+const clipOf = (page: Page) => page.getByRole('region', { name: '録音や音声ファイルから作る' });
 /** 選んでいる範囲の、開始と終了 */
 const rangeOf = (page: Page) =>
   Promise.all(

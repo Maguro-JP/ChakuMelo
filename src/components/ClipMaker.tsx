@@ -8,6 +8,7 @@ import type { ExportJob, ExportProgress } from '../hooks/useExporter';
 import { redoneMessage, undoneMessage } from '../hooks/useHistory';
 import type { Notices } from '../hooks/useNotice';
 import type { Listening } from '../hooks/usePlayer';
+import { useRecorder } from '../hooks/useRecorder';
 import type { Samples } from '../types';
 import { undoKeyOf } from '../undoKey';
 import { ActionButton } from './ActionButton';
@@ -15,6 +16,7 @@ import { ExportButtons } from './ExportButtons';
 import { FileButton } from './FileButton';
 import { HistoryButtons } from './HistoryButtons';
 import { NumberField } from './NumberField';
+import { Recorder } from './Recorder';
 import { Slider } from './Slider';
 import { TimeDisplay } from './TimeDisplay';
 
@@ -30,8 +32,13 @@ type Props = {
   onStop: () => void;
   onExport: (job: ExportJob) => void;
 };
+type ClipMakerProps = Props & {
+  /** 鳴っている試聴を、メロディも含めて止める */
+  onSilence: () => void;
+  onSaveFile: (file: Blob, filename: string, hint: string) => void;
+};
 
-export function ClipMaker({ notices, ...editorProps }: Props) {
+export function ClipMaker({ notices, onSilence, onSaveFile, ...editorProps }: ClipMakerProps) {
   const { notify, reportError, dismiss, speak } = notices;
   const section = useRef<HTMLElement>(null);
   const history = useClip({
@@ -40,6 +47,26 @@ export function ClipMaker({ notices, ...editorProps }: Props) {
     onError: reportError,
   });
   const { clip, loading, remembered, canUndo, canRedo } = history;
+  const recorder = useRecorder({
+    onRecorded: (file) => {
+      focusSection();
+      void history.load(file, true);
+    },
+    onError: reportError,
+  });
+  /** ファイルに保存し終えた録音 */
+  const [savedRecordings, setSavedRecordings] = useState<readonly File[]>([]);
+  const unsaved = clip !== null && clip.recorded && !savedRecordings.includes(clip.file);
+
+  // 録音の欄は、終えるかやめると、押したボタンごと消える
+  const focusSection = () => section.current?.focus({ preventScroll: true });
+  const atRisk = unsaved || recorder.phase === 'recording';
+  useEffect(() => {
+    if (!atRisk) return;
+    const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', askBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', askBeforeLeaving);
+  }, [atRisk]);
 
   const undo = () => {
     dismiss();
@@ -56,7 +83,7 @@ export function ClipMaker({ notices, ...editorProps }: Props) {
     history.undo();
     speak(undoneMessage(true));
     // 押したボタンはお知らせごと消える
-    section.current?.focus({ preventScroll: true });
+    focusSection();
   };
   const handleShortcut = (event: KeyboardEvent) => {
     const key = undoKeyOf(event);
@@ -81,12 +108,39 @@ export function ClipMaker({ notices, ...editorProps }: Props) {
       onKeyDown={handleShortcut}
     >
       <div className="panel-heading">
-        <h2 id="clip-heading">音声ファイルから作る</h2>
-        <p>手持ちの音声から、使いたいところだけを切り出します。ファイルは外部に送られません。</p>
-        <FileButton accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" onSelect={history.load}>
-          {loading ? '読み込んでいます…' : clip ? '別のファイルを選ぶ' : '音声ファイルを選ぶ'}
-        </FileButton>
+        <h2 id="clip-heading">録音や音声ファイルから作る</h2>
+        <p>
+          マイクやライン入力で録音した音か、手持ちの音声ファイルから、使いたいところだけを切り出します。音は外部に送られません。
+        </p>
+        <div className="clip-sources">
+          <ActionButton
+            blocked={recorder.phase !== 'closed'}
+            onClick={() => {
+              dismiss();
+              void recorder.open();
+            }}
+          >
+            録音する
+          </ActionButton>
+          <FileButton
+            accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm"
+            onSelect={(file) => void history.load(file)}
+          >
+            {loading ? '読み込んでいます…' : clip ? '別のファイルを選ぶ' : '音声ファイルを選ぶ'}
+          </FileButton>
+        </div>
       </div>
+      {recorder.phase !== 'closed' && (
+        <Recorder
+          recorder={recorder}
+          // 鳴らしたままだと、スピーカーの音まで録音に入る
+          onStart={onSilence}
+          onCancel={() => {
+            recorder.close();
+            focusSection();
+          }}
+        />
+      )}
       {clip && (
         <ClipEditor
           clip={clip}
@@ -109,7 +163,25 @@ export function ClipMaker({ notices, ...editorProps }: Props) {
           {...editorProps}
         />
       )}
-      {clip && (
+      {clip?.recorded && (
+        <div className="recording-status">
+          <p>
+            {unsaved
+              ? '録音は、このブラウザに自動では残りません。後で作り直すかもしれないときは、保存しておいてください。'
+              : '録音はファイルに保存しました。「別のファイルを選ぶ」で選ぶと、続きから始められます。'}
+          </p>
+          <ActionButton
+            onClick={() => {
+              const { file } = clip;
+              onSaveFile(file, file.name, '「別のファイルを選ぶ」で選ぶと、続きから始められます。');
+              setSavedRecordings((files) => [...files, file]);
+            }}
+          >
+            録音を保存
+          </ActionButton>
+        </div>
+      )}
+      {clip && !clip.recorded && (
         <p className="draft-status">
           {remembered
             ? '選んだ範囲は、このブラウザに自動で残ります。続きから始めるときは、同じ音声ファイルを選び直してください。'
