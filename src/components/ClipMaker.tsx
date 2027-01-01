@@ -47,20 +47,22 @@ export function ClipMaker({ notices, onSilence, onSaveFile, ...editorProps }: Cl
     onError: reportError,
   });
   const { clip, loading, remembered, canUndo, canRedo } = history;
+  const focusSection = () => section.current?.focus({ preventScroll: true });
   const recorder = useRecorder({
     onRecorded: (file) => {
-      focusSection();
+      // 録音の欄は、押したボタンごと消える。時間切れで終わったときは、ほかの欄での作業を邪魔しない
+      const recorderArea = section.current?.querySelector('.recorder');
+      if (recorderArea?.contains(document.activeElement)) focusSection();
       void history.load(file, true);
     },
     onError: reportError,
   });
-  /** ファイルに保存し終えた録音 */
-  const [savedRecordings, setSavedRecordings] = useState<readonly File[]>([]);
-  const unsaved = clip !== null && clip.recorded && !savedRecordings.includes(clip.file);
+  const saveRecording = (file: File) => {
+    onSaveFile(file, file.name, '音声ファイルとして選ぶと、続きから始められます。');
+    history.markSaved(file);
+  };
 
-  // 録音の欄は、終えるかやめると、押したボタンごと消える
-  const focusSection = () => section.current?.focus({ preventScroll: true });
-  const atRisk = unsaved || recorder.phase === 'recording';
+  const atRisk = history.hasUnsaved || recorder.phase === 'recording';
   useEffect(() => {
     if (!atRisk) return;
     const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -163,23 +165,21 @@ export function ClipMaker({ notices, onSilence, onSaveFile, ...editorProps }: Cl
           {...editorProps}
         />
       )}
+      {history.unreadable && (
+        <RecordingStatus
+          text="読み込めなかった録音があります。ファイルに保存すると、ほかのアプリで開けることがあります。"
+          onSave={() => history.unreadable && saveRecording(history.unreadable)}
+        />
+      )}
       {clip?.recorded && (
-        <div className="recording-status">
-          <p>
-            {unsaved
-              ? '録音は、このブラウザに自動では残りません。後で作り直すかもしれないときは、保存しておいてください。'
-              : '録音はファイルに保存しました。「別のファイルを選ぶ」で選ぶと、続きから始められます。'}
-          </p>
-          <ActionButton
-            onClick={() => {
-              const { file } = clip;
-              onSaveFile(file, file.name, '「別のファイルを選ぶ」で選ぶと、続きから始められます。');
-              setSavedRecordings((files) => [...files, file]);
-            }}
-          >
-            録音を保存
-          </ActionButton>
-        </div>
+        <RecordingStatus
+          text={
+            history.isSaved(clip.file)
+              ? '録音はファイルに保存しました。「別のファイルを選ぶ」で選ぶと、続きから始められます。'
+              : '録音は、このブラウザに自動では残りません。取り直して戻れるのも、直前の5つまでです。残したいときは、保存しておいてください。'
+          }
+          onSave={() => saveRecording(clip.file)}
+        />
       )}
       {clip && !clip.recorded && (
         <p className="draft-status">
@@ -189,6 +189,15 @@ export function ClipMaker({ notices, onSilence, onSaveFile, ...editorProps }: Cl
         </p>
       )}
     </section>
+  );
+}
+
+function RecordingStatus({ text, onSave }: { text: string; onSave: () => void }) {
+  return (
+    <div className="recording-status">
+      <p>{text}</p>
+      <ActionButton onClick={onSave}>録音を保存</ActionButton>
+    </div>
   );
 }
 

@@ -9,21 +9,39 @@ export type AudioInput = {
   close: () => void;
 };
 
+let sessions = 0;
+let typeBefore = 'auto';
+
 /**
  * iPhone は、音を鳴らす用途だけを宣言していると録音できない。録音する間だけ両方を宣言する。
+ * 入力を切り替える間は、前の要求と次の要求が重なることがあるので、最後の1つが終わるまで戻さない。
  * iOS Safari だけにある仕組みで、TypeScript の型にはまだ入っていない。
  */
-function setRecordingSession(recording: boolean): void {
+function beginRecordingSession(): () => void {
   const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
-  if (audioSession) audioSession.type = recording ? 'play-and-record' : 'auto';
+  if (!audioSession) return () => {};
+  if (sessions === 0) typeBefore = audioSession.type;
+  sessions += 1;
+  audioSession.type = 'play-and-record';
+  return () => {
+    sessions -= 1;
+    if (sessions === 0) audioSession.type = typeBefore;
+  };
 }
+
+/** https で開いていないと、ブラウザは録音の仕組みごと隠す */
+export const canRecord = () =>
+  Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined';
 
 /** マイクやライン入力を使い始める。初めてのときは、ブラウザが利用者に許可を求める */
 export async function openAudioInput(deviceId?: string): Promise<AudioInput> {
-  setRecordingSession(true);
-  let stream: MediaStream;
+  // 途中で失敗したときも、使い始めたものを後ろから順にすべて片づける
+  const cleanups = [beginRecordingSession()];
+  const close = () => {
+    for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+  };
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         deviceId: deviceId ? { exact: deviceId } : undefined,
         channelCount: { ideal: 2 },
@@ -33,30 +51,28 @@ export async function openAudioInput(deviceId?: string): Promise<AudioInput> {
         autoGainControl: false,
       },
     });
+    // 止めないと、ブラウザの「マイクを使用中」の印が消えない
+    cleanups.push(() => stream.getTracks().forEach((track) => track.stop()));
+    const context = new AudioContext();
+    cleanups.push(() => void context.close());
+    void context.resume();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    context.createMediaStreamSource(stream).connect(analyser);
+    const wave = new Float32Array(analyser.fftSize);
+    return {
+      deviceId: stream.getAudioTracks()[0].getSettings().deviceId ?? '',
+      stream,
+      peak: () => {
+        analyser.getFloatTimeDomainData(wave);
+        return wave.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+      },
+      close,
+    };
   } catch (error) {
-    setRecordingSession(false);
+    close();
     throw error;
   }
-  const context = new AudioContext();
-  void context.resume();
-  const analyser = context.createAnalyser();
-  analyser.fftSize = 2048;
-  context.createMediaStreamSource(stream).connect(analyser);
-  const wave = new Float32Array(analyser.fftSize);
-  return {
-    deviceId: stream.getAudioTracks()[0].getSettings().deviceId ?? '',
-    stream,
-    peak: () => {
-      analyser.getFloatTimeDomainData(wave);
-      return wave.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
-    },
-    close: () => {
-      // 止めないと、ブラウザの「マイクを使用中」の印が消えない
-      for (const track of stream.getTracks()) track.stop();
-      if (context.state !== 'closed') void context.close();
-      setRecordingSession(false);
-    },
-  };
 }
 
 /** 許可をもらうまで、ブラウザは番号も名前も空にして返す */

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
+  canRecord,
   inputErrorMessage,
   listAudioInputs,
   openAudioInput,
@@ -11,6 +12,8 @@ import {
 export const MAX_RECORDING_SECONDS = 300;
 /** これを超えたら、波形の頭がつぶれて音が割れている */
 const CLIPPING_PEAK = 0.99;
+/** 始めた直後の「終える」は、ダブルクリックとみなして受け付けない */
+const DOUBLE_CLICK_SECONDS = 0.5;
 
 type Recording = ReturnType<typeof startRecording> & { startedAt: number };
 /** opening は、利用者の許可を待っている間も含む */
@@ -24,6 +27,7 @@ export function useRecorder(callbacks: {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState('');
   const [clipped, setClipped] = useState(false);
+  const [silenced, setSilenced] = useState(false);
   const input = useRef<AudioInput | null>(null);
   const recording = useRef<Recording | null>(null);
   const latestOpen = useRef(0);
@@ -48,11 +52,22 @@ export function useRecorder(callbacks: {
     callbacks.onError('使っていたマイクやライン入力が外れました。つなぎ直してください。');
   });
 
+  /** 一覧が取れなくても、選ばれている入力での録音は続けられる */
+  const refreshDevices = () => void listAudioInputs().then(setDevices, console.error);
+
   const open = async (wanted?: string) => {
+    if (!canRecord()) {
+      callbacks.onError(
+        'このページでは録音できません。https で始まるアドレスで開いているか、ブラウザが新しいかを確かめてください。',
+      );
+      return;
+    }
     release();
     const id = latestOpen.current;
     setPhase('opening');
     setClipped(false);
+    setSilenced(false);
+    if (wanted) setDeviceId(wanted);
     try {
       const opened = await openAudioInput(wanted);
       if (id !== latestOpen.current) {
@@ -60,10 +75,14 @@ export function useRecorder(callbacks: {
         return;
       }
       input.current = opened;
-      opened.stream.getAudioTracks()[0].onended = () => handleUnplugged(opened);
+      const [track] = opened.stream.getAudioTracks();
+      track.onended = () => handleUnplugged(opened);
+      // 電話の着信や別のアプリで、携帯がマイクを止めることがある
+      track.onmute = () => setSilenced(true);
+      track.onunmute = () => setSilenced(false);
       setDeviceId(opened.deviceId);
       setPhase('ready');
-      setDevices(await listAudioInputs());
+      refreshDevices();
     } catch (error) {
       if (id !== latestOpen.current) return;
       close();
@@ -71,15 +90,17 @@ export function useRecorder(callbacks: {
     }
   };
 
+  // 録音の間にも画面は変わる。始めたときではなく、終わったときの状態で受け取る
+  const finish = useEffectEvent((file: File) => {
+    recording.current = null;
+    close();
+    callbacks.onRecorded(file);
+  });
   const start = () => {
     if (!input.current) return;
     setClipped(false);
     try {
-      const run = startRecording(input.current, (file) => {
-        recording.current = null;
-        close();
-        callbacks.onRecorded(file);
-      });
+      const run = startRecording(input.current, (file) => finish(file));
       recording.current = { ...run, startedAt: performance.now() };
       setPhase('recording');
     } catch (error) {
@@ -87,7 +108,9 @@ export function useRecorder(callbacks: {
       callbacks.onError('このブラウザでは録音できませんでした。', error);
     }
   };
-  const stop = () => recording.current?.stop();
+  const stop = () => {
+    if (elapsedSeconds() >= DOUBLE_CLICK_SECONDS) recording.current?.stop();
+  };
 
   const elapsedSeconds = () =>
     recording.current ? (performance.now() - recording.current.startedAt) / 1000 : 0;
@@ -100,9 +123,10 @@ export function useRecorder(callbacks: {
     return () => window.clearTimeout(timer);
   }, [phase]);
 
+  const refreshDevicesLater = useEffectEvent(refreshDevices);
   useEffect(() => {
     if (phase === 'closed') return;
-    const refresh = () => void listAudioInputs().then(setDevices);
+    const refresh = () => refreshDevicesLater();
     navigator.mediaDevices.addEventListener('devicechange', refresh);
     return () => navigator.mediaDevices.removeEventListener('devicechange', refresh);
   }, [phase]);
@@ -116,6 +140,8 @@ export function useRecorder(callbacks: {
     deviceId,
     /** 録音の準備か録音の間に、音が割れたか */
     clipped,
+    /** 端末がマイクを止めていて、録音しても音が入らないか */
+    silenced,
     open,
     close,
     start,

@@ -52,6 +52,13 @@ export function useClip(callbacks: {
   const [loading, setLoading] = useState(false);
   const [remembered, setRemembered] = useState(true);
   const latestLoad = useRef(0);
+  /** 読み込んでいる途中の録音と、音として読めなかった録音。どちらも、まだほかのどこにも無い */
+  const [pending, setPending] = useState<readonly File[]>([]);
+  const [unreadable, setUnreadable] = useState<File | null>(null);
+  const [saved, setSaved] = useState<readonly File[]>([]);
+  const recordings = [...history.past, clip, ...history.future].flatMap((item) =>
+    item?.recorded ? [item.file] : [],
+  );
 
   useAutoSave(clip, () => {
     if (clip) setRemembered(rememberClip(clip.file, clip.settings));
@@ -63,11 +70,22 @@ export function useClip(callbacks: {
     // 読み込んでいる間に別のファイルを選んだら、後から選んだほうだけを使う
     const outdated = () => id !== latestLoad.current;
     setLoading(true);
+    if (recorded) setPending((files) => [...files, file]);
     try {
       const buffer = await decodeAudioFile(file);
-      if (outdated()) return;
+      if (outdated() && !recorded) return;
       const { duration } = buffer;
       const settings = recallClip(file, duration) ?? createClipSettings(duration);
+      if (outdated()) {
+        // 録音は選び直せない。後から選んだファイルの手前に入れて、「元に戻す」で戻れるようにする
+        const late = { file, buffer, settings, recorded };
+        setHistory((current) =>
+          current.present === null
+            ? createHistory<Clip | null>(late)
+            : { ...current, past: [...current.past, late], lastMerge: null },
+        );
+        return;
+      }
       setHistory((current) =>
         createHistory<Clip | null>({ file, buffer, settings, recorded }, keepForUndo(current)),
       );
@@ -83,17 +101,24 @@ export function useClip(callbacks: {
       }
       callbacks.onLoad(messages.join(''), clip !== null);
     } catch (error) {
-      if (outdated()) return;
       if (recorded) {
-        callbacks.onError('録音できませんでした。もう少し長く録音してみてください。', error);
+        if (file.size > 0) setUnreadable(file);
+        callbacks.onError(
+          file.size > 0
+            ? '録音した音を読み込めませんでした。録音は「録音を保存」でファイルに残せます。'
+            : '録音できませんでした。もう一度お試しください。',
+          error,
+        );
         return;
       }
+      if (outdated()) return;
       const reason = isSongName(file.name)
         ? 'MIDI や保存した曲は、画面の上の「開く」で選んでください。'
         : 'MP3・WAV・M4A などの、著作権保護の付いていないファイルを選んでください。';
       callbacks.onError(`この音声ファイルは読み込めませんでした。${reason}`, error);
     } finally {
       if (!outdated()) setLoading(false);
+      if (recorded) setPending((files) => files.filter((item) => item !== file));
     }
   };
 
@@ -103,6 +128,16 @@ export function useClip(callbacks: {
     loading,
     /** 選んだ範囲を、このブラウザに残せているか */
     remembered,
+    /** 音として読めなかった録音。ファイルに残すことはできる */
+    unreadable,
+    /** ファイルに残していない録音があるか。「元に戻す」で戻れるものも含む */
+    hasUnsaved:
+      pending.length > 0 || unreadable !== null || recordings.some((file) => !saved.includes(file)),
+    isSaved: (file: File) => saved.includes(file),
+    markSaved: (file: File) => {
+      setSaved((files) => [...files, file]);
+      setUnreadable((current) => (current === file ? null : current));
+    },
     load,
     edit: (change: (settings: ClipSettings) => ClipSettings, mergeKey?: string) =>
       edit((current) => current && { ...current, settings: change(current.settings) }, mergeKey),
