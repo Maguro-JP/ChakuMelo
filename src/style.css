@@ -1,17 +1,17 @@
-/* 配色。色を変えるときはここだけを直す */
+/* 着メロが全盛だった頃の、橙色に光る液晶を下敷きにした配色。色を変えるときはここだけを直す */
 :root {
-  --page: #0d1017;
-  --panel: #141923;
-  --raised: #1b202b;
-  --line: #293140;
+  --page: #100e0c;
+  --panel: #1a1613;
+  --raised: #26201b;
+  --line: #3a312a;
   /* 入力欄やボタンの輪郭。どの背景の上でも 3:1 以上の差を保つ */
-  --line-strong: #64728c;
-  --text: #f1f3f8;
-  --text-dim: #a5aec0;
-  --accent: #a78bfa;
-  --accent-bright: #c6b8ff;
-  --on-accent: #171321;
-  --alert: #ff9aab;
+  --line-strong: #836f5f;
+  --text: #f8f2eb;
+  --text-dim: #bfb1a3;
+  --accent: #ff8b2c;
+  --accent-bright: #ffb06b;
+  --on-accent: #1d0f04;
+  --alert: #ff6b57;
 
   --font-body: 'Noto Sans JP', system-ui, sans-serif;
   --font-screen: 'DotGothic16', 'Noto Sans JP', monospace;
