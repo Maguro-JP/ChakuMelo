@@ -1,50 +1,130 @@
+import type { Samples } from './types';
+
+/** 小さな音源を持ち上げる限度。上げすぎると雑音まで大きくなる */
+const MAX_BOOST = 4;
+/** 切り出せるいちばん短い長さ */
+const MIN_CLIP_SECONDS = 0.05;
+/** 最初に選んでおく長さ。30秒未満なら、パソコンを使わずに iPhone の着信音に設定できる */
+export const USUAL_CLIP_SECONDS = 29;
+
+export type ClipRange = {
+  start: number;
+  end: number;
+  /** 終了を自分で決めたか。決めるまでは、開始を動かすたびに、いつもの長さを選び直す */
+  endChosen: boolean;
+};
+
+export type ClipSettings = ClipRange & {
+  fadeIn: number;
+  fadeOut: number;
+  /** 1 が 100% */
+  volume: number;
+  /** いちばん大きいところが上限に届くようにそろえてから、volume をかける */
+  normalize: boolean;
+};
+
+type ClipSource = Pick<
+  AudioBuffer,
+  'sampleRate' | 'length' | 'duration' | 'numberOfChannels' | 'getChannelData'
+>;
+
 export async function decodeAudioFile(file: File): Promise<AudioBuffer> {
   const context = new AudioContext();
-  try { return await context.decodeAudioData(await file.arrayBuffer()); }
-  finally { await context.close(); }
+  try {
+    return await context.decodeAudioData(await file.arrayBuffer());
+  } finally {
+    await context.close();
+  }
 }
-export async function previewClip(buffer: AudioBuffer, start: number, end: number): Promise<void> {
-  const context = new AudioContext();
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.connect(context.destination);
-  source.start(0, start, Math.max(0.02, end - start));
-  window.setTimeout(() => void context.close(), (end - start) * 1000 + 250);
+
+/**
+ * 画面に出すのと同じ、0.01秒単位の長さ。
+ * 引き算のままだと 64.04 - 24.04 が 40.00000000000001 になり、「40.00秒」なのに
+ * 40秒の上限を超えたことになる。
+ */
+export const clipSeconds = ({ start, end }: Pick<ClipRange, 'start' | 'end'>) =>
+  Math.round((end - start) * 100) / 100;
+
+/** 読み込んだ直後の設定 */
+export const createClipSettings = (duration: number): ClipSettings => ({
+  start: 0,
+  end: Math.min(duration, USUAL_CLIP_SECONDS),
+  endChosen: false,
+  fadeIn: 0.05,
+  fadeOut: 0.15,
+  volume: 1,
+  normalize: true,
+});
+
+/** 開始と終了を置ける限り。どこへ動かしても、いちばん短い長さは残る */
+export const clipLimits = (duration: number) => ({
+  latestStart: Math.max(0, duration - MIN_CLIP_SECONDS),
+  earliestEnd: Math.min(duration, MIN_CLIP_SECONDS),
+});
+
+/** 開始を動かす。自分で決めた終了はそのままにし、追い越したら、いつもの長さを選び直す */
+export function moveStart(range: ClipRange, value: number, duration: number): ClipRange {
+  const start = Math.max(0, Math.min(value, clipLimits(duration).latestStart));
+  const endChosen = range.endChosen && clipSeconds({ start, end: range.end }) >= MIN_CLIP_SECONDS;
+  const end = endChosen ? range.end : Math.min(duration, start + USUAL_CLIP_SECONDS);
+  return { start, end, endChosen };
 }
-export type ClipExportOptions = { fadeIn?: number; fadeOut?: number; gain?: number; normalize?: boolean };
-export function exportClipWav(buffer: AudioBuffer, start: number, end: number, options: ClipExportOptions = {}): Blob {
-  const rate = buffer.sampleRate;
-  const safeStart = Math.max(0, Math.min(buffer.duration, start));
-  const safeEnd = Math.max(safeStart + 1 / rate, Math.min(buffer.duration, end));
-  const first = Math.floor(safeStart * rate);
-  const last = Math.min(buffer.length, Math.max(first + 1, Math.floor(safeEnd * rate)));
-  const frames = last - first;
-  const channels = Math.min(2, buffer.numberOfChannels);
-  const fadeInFrames = Math.min(frames, Math.max(0, Math.round((options.fadeIn ?? 0) * rate)));
-  const fadeOutFrames = Math.min(frames, Math.max(0, Math.round((options.fadeOut ?? 0) * rate)));
-  const gain = Math.max(0, Math.min(4, options.gain ?? 1));
-  const data = Array.from({ length: channels }, (_, ch) => buffer.getChannelData(ch));
+
+/** 終了を動かす。開始を追い越したら、そこまでのいつもの長さを選び直す */
+export function moveEnd(range: ClipRange, value: number, duration: number): ClipRange {
+  const end = Math.min(duration, Math.max(value, clipLimits(duration).earliestEnd));
+  const fits = clipSeconds({ start: range.start, end }) >= MIN_CLIP_SECONDS;
+  const start = fits ? range.start : Math.max(0, end - USUAL_CLIP_SECONDS);
+  return { start, end, endChosen: true };
+}
+
+/** 「72.5」のほか、「1:12.5」や「1分12.5秒」も秒として読む。読めなければ NaN */
+export function parseSeconds(text: string): number {
+  const parts = text.replace(/秒$/, '').replace(/分$/, ':0').replace('分', ':').split(':');
+  if (!parts.every((part) => /^(\d+\.?\d*|\.\d+)$/.test(part))) return NaN;
+  return parts.reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+function peakOf(channels: readonly Float32Array[]): number {
   let peak = 0;
-  for (let i = first; i < last; i++) for (let ch = 0; ch < channels; ch++) peak = Math.max(peak, Math.abs(data[ch][i] * gain));
-  const normalization = options.normalize && peak > 0 ? Math.min(1 / peak, 4) : 1;
-  const bytes = new ArrayBuffer(44 + frames * channels * 2);
-  const view = new DataView(bytes);
-  const write = (offset: number, value: string) => [...value].forEach((char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
-  write(0, 'RIFF'); view.setUint32(4, 36 + frames * channels * 2, true); write(8, 'WAVE');
-  write(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
-  view.setUint16(22, channels, true); view.setUint32(24, rate, true);
-  view.setUint32(28, rate * channels * 2, true); view.setUint16(32, channels * 2, true); view.setUint16(34, 16, true);
-  write(36, 'data'); view.setUint32(40, frames * channels * 2, true);
-  let offset = 44;
-  for (let frame = 0; frame < frames; frame++) {
-    const fadeInLevel = fadeInFrames ? Math.min(1, frame / fadeInFrames) : 1;
-    const fadeOutLevel = fadeOutFrames ? Math.min(1, (frames - 1 - frame) / fadeOutFrames) : 1;
-    const envelope = Math.min(fadeInLevel, fadeOutLevel) * gain * normalization;
-    for (let ch = 0; ch < channels; ch++) {
-      const sample = Math.max(-1, Math.min(1, data[ch][first + frame] * envelope));
-      view.setInt16(offset, sample < 0 ? sample * 32768 : sample * 32767, true);
-      offset += 2;
+  for (const channel of channels) {
+    for (let index = 0; index < channel.length; index += 1) {
+      const size = Math.abs(channel[index]);
+      if (size > peak) peak = size;
     }
   }
-  return new Blob([bytes], { type: 'audio/wav' });
+  return peak;
+}
+
+/** 選んだ範囲を、フェードと音量をかけた波形にする。試聴と書き出しの両方で使う */
+export function renderClip(source: ClipSource, settings: ClipSettings): Samples {
+  const { sampleRate } = source;
+  const first = Math.min(source.length - 1, Math.round(settings.start * sampleRate));
+  const frames = Math.max(
+    1,
+    Math.min(source.length - first, Math.round(clipSeconds(settings) * sampleRate)),
+  );
+  const channels = Array.from({ length: Math.min(2, source.numberOfChannels) }, (_, index) =>
+    source.getChannelData(index).slice(first, first + frames),
+  );
+
+  const peak = peakOf(channels);
+  const level =
+    settings.normalize && peak > 0
+      ? Math.min(1 / peak, MAX_BOOST) * Math.min(settings.volume, 1)
+      : settings.volume;
+  const fadeInFrames = Math.min(frames, Math.round(settings.fadeIn * sampleRate));
+  const fadeOutFrames = Math.min(frames, Math.round(settings.fadeOut * sampleRate));
+
+  for (const channel of channels) {
+    for (let frame = 0; frame < frames; frame += 1) {
+      // 何分もある音声でも画面が止まらないように、フェードの外では割り算をしない
+      let gain = level;
+      if (frame < fadeInFrames) gain = Math.min(gain, (level * frame) / fadeInFrames);
+      const framesLeft = frames - 1 - frame;
+      if (framesLeft < fadeOutFrames) gain = Math.min(gain, (level * framesLeft) / fadeOutFrames);
+      channel[frame] = Math.max(-1, Math.min(1, channel[frame] * gain));
+    }
+  }
+  return { channels, sampleRate };
 }
